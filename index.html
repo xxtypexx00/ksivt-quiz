@@ -20,7 +20,10 @@ button.on{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac);font-weigh
 .opt.ok{background:var(--okbg);border-color:var(--ok)}.opt.bad{background:var(--badbg);border-color:var(--bad)}
 .opt:disabled{cursor:default;opacity:1;color:inherit}
 .bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--ac)}
-.q{font-size:18px;font-weight:600;margin:6px 0 12px}
+.q{font-size:17px;font-weight:600;margin:6px 0 12px}
+.tk{font-size:20px;font-weight:700;margin:10px 0;padding:10px 12px;border:1px solid var(--bd);border-radius:10px}
+.tk small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.tk.fv{background:var(--fav)}
 .ans{white-space:pre-line;font-size:15px;border-left:3px solid var(--ac);padding:4px 0 4px 12px;margin-top:10px}
 .fav{background:var(--fav);border-radius:4px;padding:0 4px}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
@@ -42,41 +45,57 @@ const $=s=>document.querySelector(s), esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const ALL=DATA.flatMap(it=>it.quiz.map(q=>({q:q.q,correct:q.opts[0],opts:q.opts,it})));
 $('#nq').textContent=ALL.length;
-let cfg={mode:'all',count:20}, S=null;
-const pool=()=>cfg.mode==='fav'?ALL.filter(x=>x.it.fav):ALL;
+let cfg={fmt:'test',mode:'all',count:20}, S=null;
+const src=()=>cfg.fmt==='card'?DATA.map(it=>({it})):ALL;
+const pool=()=>cfg.mode==='fav'?src().filter(x=>x.it.fav):src();
+const ticket=it=>`<div class="tk ${it.fav?'fv':''}"><small>${it.fav?'★ Любимый вопрос · ':''}Вопрос билета №${it.n}</small>${esc(it.t)}</div>`;
 const title=it=>`<span class="${it.fav?'fav':''}">${it.fav?'★ ':''}№${it.n}. ${esc(it.t)}</span>`;
 
 function start(){
   const p=pool(), n=p.length;
   const cnt=[10,20,40].filter(c=>c<n);
-  $('#quiz').innerHTML=`<div class="card"><h2>Что повторяем?</h2>
-  <div class="row"><button data-m="all" class="${cfg.mode==='all'?'on':''}">Все вопросы (${ALL.length})</button>
-  <button data-m="fav" class="${cfg.mode==='fav'?'on':''}">★ Только любимые препода (${ALL.filter(x=>x.it.fav).length})</button></div>
+  $('#quiz').innerHTML=`<div class="card"><h2>Формат</h2>
+  <div class="row"><button data-f="test" class="${cfg.fmt==='test'?'on':''}">Тест: 4 варианта</button>
+  <button data-f="card" class="${cfg.fmt==='card'?'on':''}">Как в билете: вспомни ответ</button></div>
+  <h2>Что повторяем?</h2>
+  <div class="row"><button data-m="all" class="${cfg.mode==='all'?'on':''}">Все вопросы (${src().length})</button>
+  <button data-m="fav" class="${cfg.mode==='fav'?'on':''}">★ Только любимые препода (${src().filter(x=>x.it.fav).length})</button></div>
   <h2>Сколько вопросов?</h2><div class="row">${cnt.map(c=>`<button data-c="${c}" class="${cfg.count===c?'on':''}">${c}</button>`).join('')}
   <button data-c="0" class="${cfg.count===0||!cnt.includes(cfg.count)?'on':''}">Все ${n}</button></div>
   <button class="pri" id="go">Начать</button>
-  <div class="mut" style="margin-top:12px">Вопросы и варианты перемешиваются каждый раз. Клавиши 1–4 выбирают вариант, Enter — дальше.</div></div>`;
+  <div class="mut" style="margin-top:12px">${cfg.fmt==='card'?'Показывается формулировка слово в слово из списка билетов. Вспомни ответ, открой шпаргалку и отметь, знал или нет.':'Над каждым тестовым вопросом показана формулировка билета слово в слово. Клавиши 1–4 выбирают вариант, Enter — дальше.'}</div></div>`;
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{cfg.fmt=b.dataset.f;start()});
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{cfg.mode=b.dataset.m;start()});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cfg.count=+b.dataset.c;start()});
   $('#go').onclick=()=>{let qs=shuffle(p);if(cfg.count&&cfg.count<n)qs=qs.slice(0,cfg.count);run(qs)};
 }
 function run(qs){S={qs,i:0,right:0,wrong:[],done:false};show()}
 function show(){
-  const x=S.qs[S.i]; S.done=false; S.opts=shuffle(x.opts);
+  const x=S.qs[S.i]; S.done=false; if(!x.opts)return card(x); S.opts=shuffle(x.opts);
   $('#quiz').innerHTML=`<div class="card"><div class="top"><span class="mut">Вопрос ${S.i+1} из ${S.qs.length} · верно ${S.right}</span><button id="quit">Завершить</button></div>
   <div class="bar"><i style="width:${S.i/S.qs.length*100}%"></i></div>
-  <div class="q">${esc(x.q)}</div>
+  ${ticket(x.it)}<div class="q">${esc(x.q)}</div>
   ${S.opts.map((o,k)=>`<button class="opt" data-k="${k}"><b>${k+1}</b>${esc(o)}</button>`).join('')}
   <div id="after"></div></div>`;
   document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>pick(+b.dataset.k));
   $('#quit').onclick=finish;
 }
+function card(x){
+  S.opts=null;
+  $('#quiz').innerHTML=`<div class="card"><div class="top"><span class="mut">Билет ${S.i+1} из ${S.qs.length} · знал ${S.right}</span><button id="quit">Завершить</button></div>
+  <div class="bar"><i style="width:${S.i/S.qs.length*100}%"></i></div>${ticket(x.it)}
+  <div id="after"><button class="pri" id="rev">Показать ответ</button></div></div>`;
+  $('#quit').onclick=finish;
+  $('#rev').onclick=()=>{$('#after').innerHTML=`<div class="ans">${esc(x.it.ans)}</div><div class="row" style="margin-top:14px"><button class="pri" id="yes">Знал</button><button id="no">Не знал</button></div>`;
+    $('#yes').onclick=()=>{S.right++;S.done=true;next()};
+    $('#no').onclick=()=>{S.wrong.push({x});S.done=true;next()}};
+}
 function pick(k){
-  if(S.done||k>=S.opts.length)return; S.done=true;
+  if(S.done||!S.opts||k>=S.opts.length)return; S.done=true;
   const x=S.qs[S.i], ok=S.opts[k]===x.correct;
   if(ok)S.right++; else S.wrong.push({x,chosen:S.opts[k]});
   document.querySelectorAll('.opt').forEach((b,j)=>{b.disabled=true;if(S.opts[j]===x.correct)b.classList.add('ok');else if(j===k)b.classList.add('bad')});
-  $('#after').innerHTML=`<p><b style="color:var(${ok?'--ok':'--bad'})">${ok?'Верно!':'Неверно.'}</b> <span class="mut">Вопрос билета: ${title(x.it)}</span></p>
+  $('#after').innerHTML=`<p><b style="color:var(${ok?'--ok':'--bad'})">${ok?'Верно!':'Неверно.'}</b></p>
   <details ${ok?'':'open'}><summary>Ответ из шпаргалки</summary><div class="ans">${esc(x.it.ans)}</div></details>
   <button class="pri" id="next">${S.i+1<S.qs.length?'Дальше':'Результат'}</button>`;
   $('#next').onclick=next; $('#next').focus();
@@ -86,7 +105,7 @@ function finish(){
   const total=S.i+(S.done?1:0), pct=total?Math.round(S.right/total*100):0, w=S.wrong;
   $('#quiz').innerHTML=`<div class="card"><h2>Результат</h2><div class="big">${S.right} / ${total} <span class="mut">(${pct}%)</span></div>
   <div class="row">${w.length?'<button class="pri" id="rep">Повторить ошибки ('+w.length+')</button>':''}<button id="again">Новая игра</button></div>
-  ${w.length?'<h2>Ошибки</h2>'+w.map(e=>`<details><summary>${esc(e.x.q)}</summary><p>Твой ответ: <span style="color:var(--bad)">${esc(e.chosen)}</span><br>Правильно: <span style="color:var(--ok)">${esc(e.x.correct)}</span></p><div class="mut">${title(e.x.it)}</div><div class="ans">${esc(e.x.it.ans)}</div></details>`).join(''):(total?'<p>Без ошибок.</p>':'')}</div>`;
+  ${w.length?'<h2>Ошибки</h2>'+w.map(e=>!e.x.opts?`<details><summary>${title(e.x.it)}</summary><div class="ans">${esc(e.x.it.ans)}</div></details>`:`<details><summary>${esc(e.x.q)}</summary><p>Твой ответ: <span style="color:var(--bad)">${esc(e.chosen)}</span><br>Правильно: <span style="color:var(--ok)">${esc(e.x.correct)}</span></p><div class="mut">${title(e.x.it)}</div><div class="ans">${esc(e.x.it.ans)}</div></details>`).join(''):(total?'<p>Без ошибок.</p>':'')}</div>`;
   if(w.length)$('#rep').onclick=()=>run(shuffle(w.map(e=>e.x)));
   $('#again').onclick=start; S=null;
 }
